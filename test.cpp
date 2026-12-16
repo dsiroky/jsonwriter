@@ -980,6 +980,53 @@ TEST(TestJsonWriter, ScalarListReservesOnlyRemaining)
     EXPECT_EQ(out.capacity(), 1024u);
 }
 
+TEST(TestJsonWriter, GuardedScalarListWorstCases)
+{
+    // INT64_MIN is exactly 20 characters; filling the chunks with it makes
+    // the output approach the reserved width, so any under-reservation trips
+    // the guard band.
+    std::vector<int64_t> ints(300, std::numeric_limits<int64_t>::min());
+
+    GuardedBuffer ints_out{};
+    jsonwriter::write(ints_out, ints);
+    std::string ints_expected{"["};
+    for (size_t i{0}; i < ints.size(); ++i) {
+        if (i != 0) {
+            ints_expected += ',';
+        }
+        ints_expected += std::to_string(ints[i]);
+    }
+    ints_expected += ']';
+    EXPECT_EQ(to_str(ints_out), ints_expected);
+    EXPECT_TRUE(ints_out.ok());
+
+    // The longest double is 24 characters: -2.2250738585072014E-308.
+    std::vector<double> doubles(300, -2.2250738585072014E-308);
+
+    GuardedBuffer doubles_out{};
+    jsonwriter::write(doubles_out, doubles);
+    std::string doubles_expected{"["};
+    for (size_t i{0}; i < doubles.size(); ++i) {
+        if (i != 0) {
+            doubles_expected += ',';
+        }
+        doubles_expected += "-2.2250738585072014E-308";
+    }
+    doubles_expected += ']';
+    EXPECT_EQ(to_str(doubles_out), doubles_expected);
+    EXPECT_TRUE(doubles_out.ok());
+
+    // bool and float lists take the same chunked path. false is the 5-character
+    // bool case, and -1.38420065E-17 is the 15-character float case.
+    GuardedBuffer bool_out{};
+    jsonwriter::write(bool_out, std::vector<bool>(300, false));
+    EXPECT_TRUE(bool_out.ok());
+
+    GuardedBuffer float_out{};
+    jsonwriter::write(float_out, std::vector<float>(300, -1.38420065E-17f));
+    EXPECT_TRUE(float_out.ok());
+}
+
 TEST(TestJsonWriter, ScalarListValues)
 {
     {
