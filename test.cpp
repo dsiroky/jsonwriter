@@ -1188,16 +1188,16 @@ struct jsonwriter::Formatter<SomeEnum>
     {
         switch (value) {
             case SomeEnum::RED:
-                buffer.append("red");
+                buffer.append("\"red\"");
                 return;
             case SomeEnum::GREEN:
-                buffer.append("green");
+                buffer.append("\"green\"");
                 return;
             case SomeEnum::BLUE:
-                buffer.append("blue");
+                buffer.append("\"blue\"");
                 return;
             default:
-                buffer.append("n/a");
+                buffer.append("\"n/a\"");
                 return;
         }
     }
@@ -1207,7 +1207,7 @@ TEST(TestJsonWriter, CustomEnumLabel)
 {
     jsonwriter::SimpleBuffer out{};
     jsonwriter::write(out, SomeEnum::GREEN);
-    EXPECT_EQ(to_str(out), "green");
+    EXPECT_EQ(to_str(out), "\"green\"");
 }
 
 struct SomeStruct
