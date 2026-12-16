@@ -30,6 +30,9 @@ static std::vector<char> long_data{std::invoke([]() {
 static_assert(std::is_nothrow_move_constructible_v<jsonwriter::SimpleBuffer<>>);
 static_assert(std::is_nothrow_move_assignable_v<jsonwriter::SimpleBuffer<>>);
 
+static_assert(jsonwriter::detail::max_float_output_string_length<float> == 15);
+static_assert(jsonwriter::detail::max_float_output_string_length<double> == 24);
+
 //==========================================================================
 
 TEST(TestJsonBuffer, GrowConsume)

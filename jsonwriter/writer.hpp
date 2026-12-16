@@ -518,8 +518,15 @@ template<typename FloatType>
     return (bits & exponent_mask) != exponent_mask;
 }
 
+/// Longest JSON representation of a value, for the dragonbox format that
+/// to_chars_n() uses for FloatType.
+template<typename FloatType>
+inline constexpr size_t max_float_output_string_length =
+    jkj::dragonbox::max_output_string_length<
+        typename jkj::dragonbox::default_float_traits<FloatType>::format>;
+
 /// Writes a floating point value without checking the remaining room. The
-/// caller must provide max_output_string_length<FloatType> bytes.
+/// caller must provide max_float_output_string_length<FloatType> bytes.
 template<typename FloatType>
 inline char* write_float_no_grow(char* const out, const FloatType value)
 {
@@ -548,7 +555,7 @@ struct FormatterFloat
 {
     static void write(Buffer& buffer, const FloatType value)
     {
-        buffer.make_room(jkj::dragonbox::max_output_string_length<FloatType>);
+        buffer.make_room(detail::max_float_output_string_length<FloatType>);
         buffer.consume(detail::write_float_no_grow(buffer.working_end(), value));
     }
 };
@@ -737,7 +744,7 @@ constexpr size_t scalar_list_width() noexcept
     if constexpr (std::is_same_v<T, bool>) {
         return 5; // false
     } else if constexpr (std::is_floating_point_v<T>) {
-        return jkj::dragonbox::max_output_string_length<T>;
+        return detail::max_float_output_string_length<T>;
     } else {
         // int64_t range, including the sign of the most negative value
         return 20;
