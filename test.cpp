@@ -213,6 +213,19 @@ TEST(TestJsonBuffer, Clear)
     EXPECT_EQ((std::string_view{out.begin(), out.size()}), (std::string_view{long_data.data(), 5}));
 }
 
+TEST(TestJsonBuffer, ConsumeZero)
+{
+    jsonwriter::SimpleBuffer out{};
+    out.consume(0);
+    EXPECT_EQ(out.size(), 0u);
+
+    out.make_room(1);
+    char* const p = out.working_end();
+    *p = 'x';
+    out.consume(p + 1);
+    EXPECT_EQ(out.size(), 1u);
+}
+
 //==========================================================================
 
 TEST(TestJsonWriter, Char)

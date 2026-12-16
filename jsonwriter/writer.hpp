@@ -166,8 +166,10 @@ public:
         m_working_end += diff;
     }
 
-    void consume(char* const new_working_end) noexcept
+    template<typename T>
+    void consume(T* const new_working_end) noexcept
     {
+        static_assert(std::is_same_v<T, char>, "Buffer::consume() expects a char*");
         assert(new_working_end >= m_working_end);
         assert(new_working_end <= begin() + m_capacity);
         m_working_end = new_working_end;
