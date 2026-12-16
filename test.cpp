@@ -1214,3 +1214,32 @@ TEST(TestJsonWriter, CustomStructWithBuiltInFormatter_Const)
     jsonwriter::write(out, s);
     EXPECT_EQ(to_str(out), "{\"b\":666}");
 }
+
+TEST(TestJsonWriterDeathTest, ObjectKeyWithoutValue)
+{
+#ifndef NDEBUG
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::ObjectProxy proxy{out};
+    EXPECT_DEATH(
+        {
+            auto&& pending = proxy["k"];
+            (void)pending;
+        },
+        "ObjectProxy key without a value");
+#endif
+}
+
+TEST(TestJsonWriterDeathTest, ObjectKeyAssignedTwice)
+{
+#ifndef NDEBUG
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::ObjectProxy proxy{out};
+    EXPECT_DEATH(
+        {
+            auto&& value = proxy["k"];
+            value = 1;
+            value = 2;
+        },
+        "ObjectProxy value assigned twice");
+#endif
+}

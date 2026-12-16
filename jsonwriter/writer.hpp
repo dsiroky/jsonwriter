@@ -897,20 +897,37 @@ private:
         {
         }
 
-        template<typename T>
-        void operator=(T&& value) const
+        ~AssignmentProxy()
         {
+            // NDEBUG builds rely on [[nodiscard]] for the unassigned-key case.
+            assert(m_assigned && "ObjectProxy key without a value");
+        }
+
+        template<typename T>
+        void operator=(T&& value)
+        {
+            if (m_assigned) JSONWRITER_UNLIKELY {
+                assert(false && "ObjectProxy value assigned twice");
+                return; // NDEBUG: drop the duplicate to keep the stream valid
+            }
+            m_assigned = true;
             jsonwriter::write(m_buffer, std::forward<T>(value));
         }
 
         template<typename T>
-        void operator=(const std::initializer_list<T> list) const
+        void operator=(const std::initializer_list<T> list)
         {
+            if (m_assigned) JSONWRITER_UNLIKELY {
+                assert(false && "ObjectProxy value assigned twice");
+                return; // NDEBUG: drop the duplicate to keep the stream valid
+            }
+            m_assigned = true;
             jsonwriter::write(m_buffer, list);
         }
 
     private:
         Buffer& m_buffer;
+        bool m_assigned{false};
     };
 
 public:
@@ -923,7 +940,7 @@ public:
     /// usually short, so the per-bulk bookkeeping of
     /// Formatter<std::string_view> is replaced by a single reservation and a
     /// single output pointer per key.
-    JSONWRITER_DETAIL_ALWAYS_INLINE AssignmentProxy operator[](const std::string_view key)
+    [[nodiscard]] JSONWRITER_DETAIL_ALWAYS_INLINE AssignmentProxy operator[](const std::string_view key)
     {
         static constexpr size_t MAX_FUSED_KEY{128};
 
