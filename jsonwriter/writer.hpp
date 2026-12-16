@@ -232,10 +232,13 @@ private:
 };
 
 /// Simple growing buffer with a fixed initial capacity.
-/// Moved-from instance behavior is undefined.
+/// A moved-from instance is empty and can be reused.
 template<size_t INITIAL_FIXED_CAPACITY = 1024>
 class SimpleBuffer : public Buffer
 {
+    static_assert(INITIAL_FIXED_CAPACITY > 0,
+                  "SimpleBuffer requires INITIAL_FIXED_CAPACITY > 0");
+
 public:
     explicit SimpleBuffer() { set_data(m_static.data(), 0, m_static.size()); }
 
@@ -282,7 +285,7 @@ private:
                 reset_data(m_dynamic.get(), old_size, old_capacity);
             }
 
-            other.reset_data(nullptr, 0, 0);
+            other.reset_data(other.m_static.data(), 0, other.m_static.size());
         }
     }
 

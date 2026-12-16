@@ -77,8 +77,9 @@ TEST(TestJsonBuffer, Move)
             EXPECT_EQ((std::string_view{newbuf.data(), 10}),
                       (std::string_view{long_data.data(), 10}));
 
-            // this should be undefined, nullptr test is a white box test
-            EXPECT_TRUE(orig.begin() == nullptr);
+            EXPECT_EQ(orig.size(), 0u);
+            EXPECT_NE(orig.begin(), nullptr);
+            EXPECT_EQ(orig.capacity(), 1024u);
         }
     }
 
@@ -94,8 +95,9 @@ TEST(TestJsonBuffer, Move)
             EXPECT_EQ((std::string_view{newbuf.data(), 10}),
                       (std::string_view{long_data.data(), 10}));
 
-            // this should be undefined, nullptr test is a white box test
-            EXPECT_TRUE(orig.begin() == nullptr);
+            EXPECT_EQ(orig.size(), 0u);
+            EXPECT_NE(orig.begin(), nullptr);
+            EXPECT_EQ(orig.capacity(), 1024u);
         }
     }
 }
@@ -113,8 +115,9 @@ TEST(TestJsonBuffer, MoveDynamic)
         jsonwriter::SimpleBuffer newbuf{std::move(orig)};
         EXPECT_EQ((std::string_view{newbuf.data(), newbuf.size()}), data);
 
-        // this should be undefined, nullptr test is a white box test
-        EXPECT_TRUE(orig.begin() == nullptr);
+        EXPECT_EQ(orig.size(), 0u);
+        EXPECT_NE(orig.begin(), nullptr);
+        EXPECT_EQ(orig.capacity(), 1024u);
     }
 
     // move assignment of a static buffer into a grown buffer
@@ -131,14 +134,43 @@ TEST(TestJsonBuffer, MoveDynamic)
         EXPECT_EQ((std::string_view{newbuf.data(), newbuf.size()}),
                   (std::string_view{long_data.data(), 10}));
 
-        // this should be undefined, nullptr test is a white box test
-        EXPECT_TRUE(orig.begin() == nullptr);
+        EXPECT_EQ(orig.size(), 0u);
+        EXPECT_NE(orig.begin(), nullptr);
+        EXPECT_EQ(orig.capacity(), 1024u);
 
         // the destination must still be growable after the move
         newbuf.make_room(data.size());
         newbuf.consume(std::copy_n(data.begin(), data.size(), newbuf.working_end()));
         EXPECT_EQ(newbuf.size(), 10 + data.size());
         EXPECT_EQ((std::string_view{newbuf.data() + 10, data.size()}), data);
+    }
+}
+
+TEST(TestJsonBuffer, MovedFromIsReusable)
+{
+    {
+        jsonwriter::SimpleBuffer orig{};
+        orig.make_room(10);
+        orig.consume(std::copy_n(long_data.begin(), 10, orig.working_end()));
+
+        jsonwriter::SimpleBuffer moved{std::move(orig)};
+        EXPECT_EQ(moved.size(), 10u);
+
+        jsonwriter::write(orig, 42);
+        EXPECT_EQ(to_str(orig), "42");
+    }
+
+    {
+        jsonwriter::SimpleBuffer orig{};
+        orig.make_room(10);
+        orig.consume(std::copy_n(long_data.begin(), 10, orig.working_end()));
+
+        jsonwriter::SimpleBuffer moved{};
+        moved = std::move(orig);
+        EXPECT_EQ(moved.size(), 10u);
+
+        jsonwriter::write(orig, 43);
+        EXPECT_EQ(to_str(orig), "43");
     }
 }
 
