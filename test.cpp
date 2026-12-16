@@ -666,6 +666,48 @@ private:
     bool m_guard_violated{false};
 };
 
+TEST(TestJsonWriter, IntegerExtremes)
+{
+    const auto check = [](const auto value) {
+        using T = std::remove_cv_t<decltype(value)>;
+
+        GuardedBuffer out{};
+        jsonwriter::write(out, value);
+
+        std::string expected;
+        if constexpr (std::is_signed_v<T>) {
+            expected = std::to_string(static_cast<long long>(value));
+        } else {
+            expected = std::to_string(static_cast<unsigned long long>(value));
+        }
+        EXPECT_EQ(to_str(out), expected);
+        EXPECT_TRUE(out.ok());
+    };
+
+    check(std::numeric_limits<int8_t>::min());
+    check(std::numeric_limits<int8_t>::max());
+    check(std::numeric_limits<uint8_t>::min());
+    check(std::numeric_limits<uint8_t>::max());
+    check(std::numeric_limits<int16_t>::min());
+    check(std::numeric_limits<int16_t>::max());
+    check(std::numeric_limits<uint16_t>::min());
+    check(std::numeric_limits<uint16_t>::max());
+    check(std::numeric_limits<int32_t>::min());
+    check(std::numeric_limits<int32_t>::max());
+    check(std::numeric_limits<uint32_t>::min());
+    check(std::numeric_limits<uint32_t>::max());
+    check(std::numeric_limits<int64_t>::min());
+    check(std::numeric_limits<int64_t>::max());
+    check(std::numeric_limits<uint64_t>::min());
+    check(std::numeric_limits<uint64_t>::max());
+    check(std::numeric_limits<signed char>::min());
+    check(std::numeric_limits<unsigned char>::max());
+    check(std::numeric_limits<wchar_t>::min());
+    check(std::numeric_limits<wchar_t>::max());
+    check(std::numeric_limits<char16_t>::min());
+    check(std::numeric_limits<char16_t>::max());
+}
+
 TEST(TestJsonWriter, ConstCharPointer)
 {
     const char* const null_pointer = nullptr;
