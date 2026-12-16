@@ -711,8 +711,8 @@ class List
 {
 public:
 #ifndef _MSC_VER
-    static_assert(std::is_convertible_v<Callback, std::function<void(ListProxy&)>>,
-                  "the callback must be a callable like `void(ListProxy&)`.");
+    static_assert(std::is_invocable_v<Callback&, ListProxy&>,
+                  "the callback must be callable like `void(ListProxy&)`.");
 #endif
 
     List(Callback callback)
@@ -721,7 +721,7 @@ public:
     }
 
 private:
-    Callback m_callback;
+    mutable Callback m_callback;
 
     friend struct Formatter<List<Callback>>;
 };
@@ -1001,7 +1001,7 @@ class Object
 {
 public:
 #ifndef _MSC_VER
-    static_assert(std::is_convertible_v<Callback, std::function<void(ObjectProxy&)>>,
+    static_assert(std::is_invocable_v<Callback&, ObjectProxy&>,
                   "the callback must be a callable like `void(ObjectProxy&)`.");
 #endif
 
@@ -1011,7 +1011,7 @@ public:
     }
 
 private:
-    Callback m_callback;
+    mutable Callback m_callback;
 
     friend struct Formatter<Object<Callback>>;
 };

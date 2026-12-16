@@ -1038,6 +1038,39 @@ TEST(TestJsonWriter, Objects)
     }
 }
 
+TEST(TestJsonWriter, MutableAndMoveOnlyCallbacks)
+{
+    int calls{0};
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::write(out, jsonwriter::List{[&calls](auto& list) mutable {
+                          ++calls;
+                          list.push_back(1);
+                      }});
+    EXPECT_EQ(to_str(out), "[1]");
+    EXPECT_EQ(calls, 1);
+
+    out.clear();
+    jsonwriter::write(out, jsonwriter::List{[token = std::make_unique<int>(7)](auto& list) {
+                                    list.push_back(*token);
+                                }});
+    EXPECT_EQ(to_str(out), "[7]");
+
+    out.clear();
+    jsonwriter::write(out, jsonwriter::Object{[token = std::make_unique<int>(8)](auto& object) {
+                                      object["k"] = *token;
+                                  }});
+    EXPECT_EQ(to_str(out), "{\"k\":8}");
+
+    int object_calls{0};
+    out.clear();
+    jsonwriter::write(out, jsonwriter::Object{[&object_calls](auto& object) mutable {
+                          ++object_calls;
+                          object["k"] = 1;
+                      }});
+    EXPECT_EQ(to_str(out), "{\"k\":1}");
+    EXPECT_EQ(object_calls, 1);
+}
+
 TEST(TestJsonWriter, ObjectKeyWidths)
 {
     const auto check = [&](const std::string_view key, const bool first) {
