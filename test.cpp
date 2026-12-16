@@ -722,6 +722,11 @@ TEST(TestJsonWriter, ConstCharPointer)
     out.clear();
     jsonwriter::write(out, text);
     EXPECT_EQ(to_str(out), "\"hello\"");
+
+    const char* const escaped = "a\"b\n";
+    out.clear();
+    jsonwriter::write(out, escaped);
+    EXPECT_EQ(to_str(out), "\"a\\\"b\\n\"");
 }
 
 TEST(TestJsonWriter, Strings)
@@ -1472,6 +1477,19 @@ TEST(TestJsonWriterDeathTest, ObjectKeyAssignedTwice)
         "ObjectProxy value assigned twice");
 #endif
 }
+
+#ifdef NDEBUG
+TEST(TestJsonWriter, ObjectKeyAssignedTwiceKeepsFirstValue)
+{
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::write(out, jsonwriter::Object{[](auto& object) {
+                          auto&& value = object["k"];
+                          value = 1;
+                          value = 2;
+                      }});
+    EXPECT_EQ(to_str(out), "{\"k\":1}");
+}
+#endif
 
 struct JsonValue
 {

@@ -39,12 +39,13 @@ int main() {
 
 See `test.cpp` for more use cases. For custom formatters look for `jsonwriter::Formatter` or `void write(jsonwriter::Buffer& buffer)` member function.
 
-The scalar list fast path (`std::vector<T>`, `std::array<T, N>` and the other
-standard containers, for arithmetic `T`) calls the built-in integer and float
+The scalar list fast path (`std::vector<T>`, `std::array<T, N>`, `std::deque<T>`,
+`std::forward_list<T>`, `std::list<T>` and `std::initializer_list<T>`, for
+arithmetic `T` other than `char`) calls the built-in integer and float
 formatters directly. A full specialization of `Formatter<T>` for such an
-element type is used for single values and by `List::push_back`, but not by the
-container fast path. Use `jsonwriter::List` when every element must go through
-a custom formatter.
+element type is used for single values and by `ListProxy::push_back`, but not
+by the container fast path. Use `jsonwriter::List` when every element must go
+through a custom formatter.
 
 ## UTF-8
 
