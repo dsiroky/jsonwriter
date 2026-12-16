@@ -447,25 +447,15 @@ inline char* write_escaped(const char* it, const char* const end, char* out) noe
     return out;
 }
 
+template<typename T, typename = void>
+struct HasWriteFunction : std::false_type
+{ };
+
 template<typename T>
-class HasWriteFunction
-{
-    template<typename U>
-    static std::true_type test_signature(void (U::*)(Buffer&));
-    template<typename U>
-    static std::true_type test_signature(void (U::*)(Buffer&) const);
-
-    template<typename U>
-    static decltype(test_signature(&U::write)) test(std::nullptr_t);
-
-    template<typename>
-    static std::false_type test(...);
-
-    using type = decltype(test<T>(nullptr));
-
-public:
-    static const bool value = type::value;
-};
+struct HasWriteFunction<
+    T, std::void_t<decltype(std::declval<T&>().write(std::declval<Buffer&>()))>>
+    : std::true_type
+{ };
 
 /// Writes an integer value without checking the remaining room. The caller must
 /// provide std::numeric_limits<T>::digits10 + 2 bytes.
@@ -1044,7 +1034,7 @@ template<typename T>
 void write(Buffer& buffer, T&& value)
 {
     using RawT = std::remove_cv_t<std::remove_reference_t<T>>;
-    if constexpr (detail::HasWriteFunction<RawT>::value) {
+    if constexpr (detail::HasWriteFunction<std::remove_reference_t<T>>::value) {
         value.write(buffer);
     } else {
         Formatter<RawT>::write(buffer, std::forward<T>(value));

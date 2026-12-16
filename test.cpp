@@ -1259,6 +1259,45 @@ TEST(TestJsonWriter, CustomStructWithBuiltInFormatter_Const)
     EXPECT_EQ(to_str(out), "{\"b\":666}");
 }
 
+struct OverloadedWrite
+{
+    void write(jsonwriter::Buffer& buffer) { buffer.append("member"); }
+    void write(int) { }
+};
+
+struct TemplatedWrite
+{
+    template<typename B>
+    void write(B& buffer) { buffer.append("member"); }
+};
+
+struct NonConstWrite
+{
+    void write(jsonwriter::Buffer&) { }
+};
+
+template<>
+struct jsonwriter::Formatter<NonConstWrite>
+{
+    static void write(Buffer& buffer, const NonConstWrite&) { buffer.append("formatter"); }
+};
+
+TEST(TestJsonWriter, WriteMemberDetection)
+{
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::write(out, OverloadedWrite{});
+    EXPECT_EQ(to_str(out), "member");
+
+    out.clear();
+    jsonwriter::write(out, TemplatedWrite{});
+    EXPECT_EQ(to_str(out), "member");
+
+    out.clear();
+    const NonConstWrite value{};
+    jsonwriter::write(out, value);
+    EXPECT_EQ(to_str(out), "formatter");
+}
+
 TEST(TestJsonWriterDeathTest, ObjectKeyWithoutValue)
 {
 #ifndef NDEBUG
