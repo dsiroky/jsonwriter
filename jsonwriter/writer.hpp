@@ -748,6 +748,14 @@ inline constexpr bool is_scalar_list_element =
     (std::is_integral_v<T> || std::is_same_v<T, float> || std::is_same_v<T, double>)
     && !std::is_same_v<T, char>;
 
+template<typename T, typename = void>
+struct HasSize : std::false_type
+{ };
+
+template<typename T>
+struct HasSize<T, std::void_t<decltype(std::declval<const T&>().size())>> : std::true_type
+{ };
+
 /// Maximum number of characters the JSON representation of a scalar list
 /// element occupies.
 template<typename T>
@@ -821,45 +829,53 @@ private:
         buffer.append(']');
     }
 
+    template<typename T, typename Iterator>
+    static size_t write_scalar_chunk(Buffer& buffer, Iterator& it, const Iterator& end,
+                                     bool& first, const size_t chunk_elements)
+    {
+        buffer.make_room(chunk_elements * (detail::scalar_list_width<T>() + 1));
+        char* out = buffer.working_end();
+
+        size_t chunk_count{0};
+        for (; it != end && chunk_count != chunk_elements; ++it) {
+            if (!first) {
+                *out++ = ',';
+            }
+            out = detail::write_scalar_no_grow(out, static_cast<T>(*it));
+            first = false;
+            ++chunk_count;
+        }
+
+        buffer.consume(out);
+        return chunk_count;
+    }
+
     template<typename Container>
     static void write_scalars(Buffer& buffer, const Container& container)
     {
         using T = typename Container::value_type;
 
-        // Worst case: a separator and a value for every element.
-        constexpr size_t CHUNK_BYTES =
-            SCALAR_CHUNK_ELEMENTS * (detail::scalar_list_width<T>() + 1);
-
         buffer.append('[');
 
+        size_t remaining = std::numeric_limits<size_t>::max();
+        if constexpr (detail::HasSize<Container>::value) {
+            remaining = static_cast<size_t>(container.size());
+        }
+
         bool first{true};
-        size_t chunk_count{0};
-        char* out{nullptr};
 
         // Hoist end(): the char stores through `out` may alias the container,
         // so calling end() in the loop condition would reload it every element.
         const auto end = container.end();
-        for (auto it = container.begin(); it != end; ++it) {
-            if (chunk_count == 0) {
-                buffer.make_room(CHUNK_BYTES);
-                out = buffer.working_end();
+        auto it = container.begin();
+        while (it != end) {
+            // Keep the full-chunk limit a compile-time constant in the hot loop;
+            // only the final chunk needs the dynamic remaining count.
+            if (remaining >= SCALAR_CHUNK_ELEMENTS) {
+                remaining -= write_scalar_chunk<T>(buffer, it, end, first, SCALAR_CHUNK_ELEMENTS);
+            } else {
+                remaining -= write_scalar_chunk<T>(buffer, it, end, first, remaining);
             }
-
-            if (!first) {
-                *out++ = ',';
-            }
-
-            out = detail::write_scalar_no_grow(out, static_cast<T>(*it));
-            first = false;
-
-            if (++chunk_count == SCALAR_CHUNK_ELEMENTS) {
-                buffer.consume(out);
-                chunk_count = 0;
-            }
-        }
-
-        if (chunk_count != 0) {
-            buffer.consume(out);
         }
 
         buffer.append(']');

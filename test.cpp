@@ -914,6 +914,17 @@ TEST(TestJsonWriter, ScalarListChunkBoundaries)
     }
 }
 
+TEST(TestJsonWriter, ScalarListReservesOnlyRemaining)
+{
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::write(out, std::vector<int>{1});
+    EXPECT_EQ(out.capacity(), 1024u);
+
+    out.clear();
+    jsonwriter::write(out, std::vector<double>{1.0});
+    EXPECT_EQ(out.capacity(), 1024u);
+}
+
 TEST(TestJsonWriter, ScalarListValues)
 {
     {
