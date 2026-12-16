@@ -1084,6 +1084,47 @@ TEST(TestJsonWriter, MutableAndMoveOnlyCallbacks)
     EXPECT_EQ(object_calls, 1);
 }
 
+TEST(TestJsonWriter, EmptyCallbacks)
+{
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::write(out, jsonwriter::List{[](auto&) { }});
+    EXPECT_EQ(to_str(out), "[]");
+
+    out.clear();
+    jsonwriter::write(out, jsonwriter::Object{[](auto&) { }});
+    EXPECT_EQ(to_str(out), "{}");
+}
+
+TEST(TestJsonWriter, NestedListAndObject)
+{
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::write(out, jsonwriter::List{[](auto& list) {
+              list.push_back(jsonwriter::Object{[](auto& object) { object["a"] = 1; }});
+          }});
+    EXPECT_EQ(to_str(out), "[{\"a\":1}]");
+
+    out.clear();
+    jsonwriter::write(out, jsonwriter::Object{[](auto& object) {
+              object["list"] = jsonwriter::List{[](auto& list) { list.push_back(1); }};
+          }});
+    EXPECT_EQ(to_str(out), "{\"list\":[1]}");
+}
+
+TEST(TestJsonWriter, ExceptionLeavesBufferReusable)
+{
+    jsonwriter::SimpleBuffer out{};
+    EXPECT_THROW(
+        jsonwriter::write(out, jsonwriter::List{[](auto& list) {
+                  list.push_back(1);
+                  throw std::runtime_error{"boom"};
+              }}),
+        std::runtime_error);
+
+    out.clear();
+    jsonwriter::write(out, 42);
+    EXPECT_EQ(to_str(out), "42");
+}
+
 TEST(TestJsonWriter, ObjectKeyWidths)
 {
     const auto check = [&](const std::string_view key, const bool first) {
