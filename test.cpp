@@ -1,3 +1,5 @@
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -8,6 +10,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include "jsonwriter/writer.hpp"
 
@@ -1468,4 +1471,135 @@ TEST(TestJsonWriterDeathTest, ObjectKeyAssignedTwice)
         },
         "ObjectProxy value assigned twice");
 #endif
+}
+
+struct JsonValue
+{
+    const nlohmann::json& value;
+};
+
+template<>
+struct jsonwriter::Formatter<JsonValue>
+{
+    static void write(Buffer& buffer, const JsonValue& wrapped)
+    {
+        const auto& value = wrapped.value;
+        switch (value.type()) {
+            case nlohmann::json::value_t::null:
+                jsonwriter::write(buffer, std::nullopt);
+                break;
+            case nlohmann::json::value_t::boolean:
+                jsonwriter::write(buffer, value.get<bool>());
+                break;
+            case nlohmann::json::value_t::number_integer:
+                jsonwriter::write(buffer, value.get<int64_t>());
+                break;
+            case nlohmann::json::value_t::number_unsigned:
+                jsonwriter::write(buffer, value.get<uint64_t>());
+                break;
+            case nlohmann::json::value_t::number_float:
+                jsonwriter::write(buffer, value.get<double>());
+                break;
+            case nlohmann::json::value_t::string:
+                jsonwriter::write(buffer, std::string_view{value.get_ref<const std::string&>()});
+                break;
+            case nlohmann::json::value_t::array:
+                jsonwriter::write(buffer, jsonwriter::List{[&value](auto& list) {
+                                      for (const auto& element : value) {
+                                          list.push_back(JsonValue{element});
+                                      }
+                                  }});
+                break;
+            case nlohmann::json::value_t::object:
+                jsonwriter::write(buffer, jsonwriter::Object{[&value](auto& object) {
+                                      for (auto it = value.begin(); it != value.end(); ++it) {
+                                          object[it.key()] = JsonValue{it.value()};
+                                      }
+                                  }});
+                break;
+            case nlohmann::json::value_t::binary:
+            case nlohmann::json::value_t::discarded:
+            default:
+                break;
+        }
+    }
+};
+
+static nlohmann::json random_json(std::mt19937& engine, const int depth)
+{
+    std::uniform_int_distribution<int> kind_distribution{0, depth < 3 ? 7 : 5};
+    switch (kind_distribution(engine)) {
+        case 0:
+            return nlohmann::json{};
+        case 1: {
+            std::uniform_int_distribution<int> bool_distribution{0, 1};
+            return bool_distribution(engine) != 0;
+        }
+        case 2: {
+            std::uniform_int_distribution<int64_t> integer_distribution{
+                std::numeric_limits<int64_t>::min(), std::numeric_limits<int64_t>::max()};
+            return integer_distribution(engine);
+        }
+        case 3: {
+            std::uniform_int_distribution<uint64_t> integer_distribution{
+                std::numeric_limits<uint64_t>::min(), std::numeric_limits<uint64_t>::max()};
+            return integer_distribution(engine);
+        }
+        case 4: {
+            std::uniform_int_distribution<uint64_t> bits_distribution;
+            uint64_t bits;
+            double value;
+            do {
+                bits = bits_distribution(engine);
+                std::memcpy(&value, &bits, sizeof(value));
+            } while (!std::isfinite(value));
+            return value;
+        }
+        case 5: {
+            static constexpr char charset[] =
+                "abcdefghijklmnopqrstuvwxyz0123456789\"\\\n\x01";
+            std::uniform_int_distribution<size_t> length_distribution{0, 20};
+            std::uniform_int_distribution<size_t> char_distribution{0, sizeof(charset) - 2};
+            std::string result(length_distribution(engine), 'a');
+            for (char& ch : result) {
+                ch = charset[char_distribution(engine)];
+            }
+            return result;
+        }
+        case 6: {
+            std::uniform_int_distribution<size_t> size_distribution{0, 4};
+            nlohmann::json result = nlohmann::json::array();
+            const size_t count = size_distribution(engine);
+            for (size_t i{0}; i < count; ++i) {
+                result.push_back(random_json(engine, depth + 1));
+            }
+            return result;
+        }
+        case 7: {
+            std::uniform_int_distribution<size_t> size_distribution{0, 4};
+            nlohmann::json result = nlohmann::json::object();
+            const size_t count = size_distribution(engine);
+            for (size_t i{0}; i < count; ++i) {
+                result["k" + std::to_string(i)] = random_json(engine, depth + 1);
+            }
+            return result;
+        }
+        default:
+            return nlohmann::json{};
+    }
+}
+
+TEST(TestJsonWriter, RoundTripThroughNlohmann)
+{
+    std::mt19937 engine{424242};
+    for (int iteration{0}; iteration < 500; ++iteration) {
+        const auto expected = random_json(engine, 0);
+
+        jsonwriter::SimpleBuffer out{};
+        jsonwriter::write(out, JsonValue{expected});
+
+        const auto parsed = nlohmann::json::parse(std::string{out.begin(), out.end()});
+        EXPECT_EQ(parsed, expected) << "iteration=" << iteration
+                                     << " output=" << to_str(out);
+    }
 }
