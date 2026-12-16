@@ -615,8 +615,17 @@ struct Formatter<std::string_view>
 };
 
 template<>
-struct Formatter<const char*> : Formatter<std::string_view>
-{ };
+struct Formatter<const char*>
+{
+    static void write(Buffer& buffer, const char* const value)
+    {
+        if (value == nullptr) {
+            buffer.append("null");
+            return;
+        }
+        Formatter<std::string_view>::write(buffer, value);
+    }
+};
 template<>
 struct Formatter<std::string> : Formatter<std::string_view>
 { };

@@ -621,6 +621,19 @@ private:
     bool m_guard_violated{false};
 };
 
+TEST(TestJsonWriter, ConstCharPointer)
+{
+    const char* const null_pointer = nullptr;
+    jsonwriter::SimpleBuffer out{};
+    jsonwriter::write(out, null_pointer);
+    EXPECT_EQ(to_str(out), "null");
+
+    const char* const text = "hello";
+    out.clear();
+    jsonwriter::write(out, text);
+    EXPECT_EQ(to_str(out), "\"hello\"");
+}
+
 TEST(TestJsonWriter, Strings)
 {
     {
