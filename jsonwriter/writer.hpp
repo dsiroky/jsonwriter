@@ -362,7 +362,7 @@ struct EscapeMaps
     }
 };
 
-static constexpr EscapeMaps escape_maps{};
+inline constexpr EscapeMaps escape_maps{};
 
 /// Worst case number of bytes that write_escaped() may touch for n characters.
 /// The escape output is at most MAX_ESCAPE_LEN bytes per character, and the
