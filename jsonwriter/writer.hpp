@@ -249,21 +249,6 @@ public:
         return *this;
     }
 
-    void realloc(const size_t data_size, const size_t new_capacity) override
-    {
-        // Buffer::reserve() calls this only when the current capacity is
-        // exhausted, so the new capacity is always larger.
-        assert(new_capacity > capacity());
-
-        const auto bulk_new_capacity = std::max(new_capacity, capacity() + capacity() / 2);
-        auto new_dynamic = Dynamic{new char[bulk_new_capacity]};
-        assert(begin() != nullptr);
-        ::memcpy(new_dynamic.get(), begin(), data_size);
-
-        m_dynamic = std::move(new_dynamic);
-        set_data(m_dynamic.get(), data_size, bulk_new_capacity);
-    }
-
 private:
     void move_from(SimpleBuffer&& other) noexcept
     {
@@ -290,6 +275,21 @@ private:
     }
 
     using Dynamic = std::unique_ptr<char[]>;
+
+    void realloc(const size_t data_size, const size_t new_capacity) override
+    {
+        // Buffer::reserve() calls this only when the current capacity is
+        // exhausted, so the new capacity is always larger.
+        assert(new_capacity > capacity());
+
+        const auto bulk_new_capacity = std::max(new_capacity, capacity() + capacity() / 2);
+        auto new_dynamic = Dynamic{new char[bulk_new_capacity]};
+        assert(begin() != nullptr);
+        ::memcpy(new_dynamic.get(), begin(), data_size);
+
+        m_dynamic = std::move(new_dynamic);
+        set_data(m_dynamic.get(), data_size, bulk_new_capacity);
+    }
 
     std::array<char, INITIAL_FIXED_CAPACITY> m_static;
     Dynamic m_dynamic{};
