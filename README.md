@@ -39,6 +39,13 @@ int main() {
 
 See `test.cpp` for more use cases. For custom formatters look for `jsonwriter::Formatter` or `void write(jsonwriter::Buffer& buffer)` member function.
 
+## UTF-8
+
+Strings are escaped for JSON syntax and control characters, but they are not
+validated or transcoded. Bytes >= 0x80 are copied unchanged. Input must be
+valid UTF-8; passing invalid UTF-8 produces invalid JSON because RFC 8259
+requires UTF-8.
+
 ## Non-finite values
 
 JSON cannot represent infinity or NaN. By default serializing such a value
