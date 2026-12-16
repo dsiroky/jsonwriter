@@ -741,6 +741,8 @@ inline constexpr bool is_scalar_list_element =
 template<typename T>
 constexpr size_t scalar_list_width() noexcept
 {
+    static_assert(sizeof(T) <= sizeof(std::uint64_t),
+                  "jsonwriter supports integers up to 64 bits");
     if constexpr (std::is_same_v<T, bool>) {
         return 5; // false
     } else if constexpr (std::is_floating_point_v<T>) {

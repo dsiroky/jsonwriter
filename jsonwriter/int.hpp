@@ -36,6 +36,8 @@ public:
     static JSONWRITER_INT_ALWAYS_INLINE char* itostr_to(char* out, const T val) noexcept
     {
         static_assert(std::is_integral_v<T>);
+        static_assert(sizeof(T) <= sizeof(std::uint64_t),
+                      "jsonwriter supports integers up to 64 bits");
         if constexpr (std::is_signed_v<T>) {
             if (val < 0) {
                 *out++ = '-';
