@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <typeinfo>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -177,27 +178,134 @@ TEST(TestJsonBuffer, MovedFromIsReusable)
     }
 }
 
+namespace {
+template<typename C, typename V, typename = void>
+struct CanContextSet : std::false_type
+{ };
+
+template<typename C, typename V>
+struct CanContextSet<C, V, std::void_t<decltype(std::declval<C&>().set(std::declval<V>()))>>
+    : std::true_type
+{ };
+} // namespace
+
+static_assert(CanContextSet<jsonwriter::Context, int&>::value);
+static_assert(!CanContextSet<jsonwriter::Context, int&&>::value);
+
+TEST(TestJsonContext, SetGetReset)
+{
+    int value{42};
+    jsonwriter::Context context{};
+    EXPECT_FALSE(context.has_value());
+
+    context.set(value);
+    EXPECT_TRUE(context.has_value());
+    EXPECT_EQ(&context.get<int>(), &value);
+    EXPECT_EQ(context.try_get<int>(), &value);
+
+    context.reset();
+    EXPECT_FALSE(context.has_value());
+}
+
+TEST(TestJsonContext, EmptyContextAccess)
+{
+    jsonwriter::Context context{};
+    EXPECT_THROW((void)context.get<int>(), std::bad_cast);
+    EXPECT_EQ(context.try_get<int>(), nullptr);
+}
+
+TEST(TestJsonContext, MismatchedTypeAccess)
+{
+    int value{42};
+    jsonwriter::Context context{};
+    context.set(value);
+
+    EXPECT_THROW((void)context.get<double>(), std::bad_cast);
+    EXPECT_EQ(context.try_get<double>(), nullptr);
+    EXPECT_EQ(context.try_get<int>(), &value);
+}
+
+TEST(TestJsonContext, ConstCorrectness)
+{
+    const int value{42};
+    jsonwriter::Context context{};
+    context.set(value);
+
+    EXPECT_EQ(&context.get<const int>(), &value);
+    EXPECT_EQ(context.try_get<const int>(), &value);
+    EXPECT_THROW((void)context.get<int>(), std::bad_cast);
+    EXPECT_EQ(context.try_get<int>(), nullptr);
+
+    const jsonwriter::Context& const_context = context;
+    EXPECT_EQ(&const_context.get<int>(), &value);
+    EXPECT_EQ(const_context.try_get<int>(), &value);
+
+    int mutable_value{7};
+    context.set(mutable_value);
+    EXPECT_EQ(&const_context.get<int>(), &mutable_value);
+    EXPECT_EQ(&context.get<const int>(), &mutable_value);
+    EXPECT_EQ(&context.get<int>(), &mutable_value);
+}
+
+TEST(TestJsonContext, MoveTransfersAndClearsSource)
+{
+    int value{42};
+    jsonwriter::Context source{};
+    source.set(value);
+
+    jsonwriter::Context moved{std::move(source)};
+    EXPECT_FALSE(source.has_value());
+    EXPECT_EQ(moved.try_get<int>(), &value);
+
+    jsonwriter::Context assigned{};
+    assigned = std::move(moved);
+    EXPECT_FALSE(moved.has_value());
+    EXPECT_EQ(assigned.try_get<int>(), &value);
+
+    source.set(value);
+    assigned = std::move(source);
+    EXPECT_FALSE(source.has_value());
+    EXPECT_EQ(assigned.try_get<int>(), &value);
+}
+
 TEST(TestJsonBuffer, MoveConstructionPreservesContext)
 {
+    std::string context{"hello"};
     jsonwriter::SimpleBuffer orig{};
-    orig.context = std::string{"hello"};
+    orig.context.set(context);
 
     jsonwriter::SimpleBuffer newbuf{std::move(orig)};
 
     ASSERT_TRUE(newbuf.context.has_value());
-    EXPECT_EQ(std::any_cast<std::string>(newbuf.context), "hello");
+    EXPECT_EQ(&newbuf.context.get<std::string>(), &context);
+    EXPECT_FALSE(orig.context.has_value());
 }
 
 TEST(TestJsonBuffer, MoveAssignmentPreservesContext)
 {
+    std::string context{"hello"};
     jsonwriter::SimpleBuffer orig{};
-    orig.context = std::string{"hello"};
+    orig.context.set(context);
     jsonwriter::SimpleBuffer newbuf{};
 
     newbuf = std::move(orig);
 
     ASSERT_TRUE(newbuf.context.has_value());
-    EXPECT_EQ(std::any_cast<std::string>(newbuf.context), "hello");
+    EXPECT_EQ(&newbuf.context.get<std::string>(), &context);
+    EXPECT_FALSE(orig.context.has_value());
+}
+
+TEST(TestJsonBuffer, ClearPreservesContext)
+{
+    int value{42};
+    jsonwriter::SimpleBuffer out{};
+    out.context.set(value);
+    out.append('x');
+
+    out.clear();
+
+    EXPECT_EQ(out.size(), 0u);
+    EXPECT_EQ(out.context.try_get<int>(), &value);
 }
 
 TEST(TestJsonBuffer, Clear)
@@ -1360,15 +1468,16 @@ struct jsonwriter::Formatter<SomeStruct>
     {
         jsonwriter::write(buffer, jsonwriter::Object{[&value, &buffer](auto& object) {
                               object["a"] = value.a;
-                              object["ctx"] = std::any_cast<std::string>(buffer.context);
+                              object["ctx"] = buffer.context.get<std::string>();
                           }});
     }
 };
 
 TEST(TestJsonWriter, CustomStructWithContext)
 {
+    std::string context{"hello"};
     jsonwriter::SimpleBuffer out{};
-    out.context = std::string{"hello"};
+    out.context.set(context);
     jsonwriter::write(out, SomeStruct{});
     EXPECT_EQ(to_str(out), "{\"a\":42,\"ctx\":\"hello\"}");
 }

@@ -3,7 +3,6 @@
 #define WRITER_HPP__VHIS1CJC
 
 #include <algorithm>
-#include <any>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -20,6 +19,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -108,7 +108,121 @@ private:
     NoCopyMove& operator=(NoCopyMove&&) = delete;
 };
 
+template<typename T>
+inline constexpr char context_type_token{};
+
+template<typename T>
+const void* context_type_id() noexcept
+{
+    return std::addressof(context_type_token<std::remove_cv_t<T>>);
+}
+
 } // namespace detail
+
+/// Non-owning, type-safe context for custom formatters. It stores a pointer to
+/// caller-owned storage and a type token, so no allocation, destruction or
+/// RTTI is involved. Moving transfers the pointer and clears the source.
+class Context
+{
+public:
+    Context() noexcept = default;
+    Context(const Context&) noexcept = default;
+    Context& operator=(const Context&) noexcept = default;
+
+    Context(Context&& other) noexcept { move_from(other); }
+
+    Context& operator=(Context&& other) noexcept
+    {
+        if (this != &other) {
+            move_from(other);
+        }
+        return *this;
+    }
+
+    /// Store a pointer to caller-owned value. The caller must keep it alive
+    /// while the context refers to it. Rvalues are rejected to avoid dangling
+    /// pointers.
+    template<typename T>
+    void set(T& value) noexcept
+    {
+        m_ptr = const_cast<void*>(static_cast<const void*>(std::addressof(value)));
+        m_type = detail::context_type_id<std::remove_cv_t<T>>();
+        m_const = std::is_const_v<T>;
+    }
+
+    template<typename T>
+    void set(const T&&) = delete;
+
+    bool has_value() const noexcept { return m_ptr != nullptr; }
+
+    void reset() noexcept
+    {
+        m_ptr = nullptr;
+        m_type = nullptr;
+        m_const = false;
+    }
+
+    template<typename T>
+    T& get()
+    {
+        static_assert(!std::is_reference_v<T>, "Context::get<T>() expects a non-reference type");
+        using U = std::remove_cv_t<T>;
+        if (m_ptr == nullptr || m_type != detail::context_type_id<U>()
+            || (!std::is_const_v<T> && m_const)) {
+            throw std::bad_cast{};
+        }
+        return *static_cast<T*>(m_ptr);
+    }
+
+    template<typename T>
+    const std::remove_cv_t<T>& get() const
+    {
+        static_assert(!std::is_reference_v<T>, "Context::get<T>() expects a non-reference type");
+        using U = std::remove_cv_t<T>;
+        if (m_ptr == nullptr || m_type != detail::context_type_id<U>()) {
+            throw std::bad_cast{};
+        }
+        return *static_cast<const U*>(m_ptr);
+    }
+
+    template<typename T>
+    T* try_get() noexcept
+    {
+        static_assert(!std::is_reference_v<T>,
+                      "Context::try_get<T>() expects a non-reference type");
+        using U = std::remove_cv_t<T>;
+        if (m_ptr == nullptr || m_type != detail::context_type_id<U>()
+            || (!std::is_const_v<T> && m_const)) {
+            return nullptr;
+        }
+        return static_cast<T*>(m_ptr);
+    }
+
+    template<typename T>
+    const std::remove_cv_t<T>* try_get() const noexcept
+    {
+        static_assert(!std::is_reference_v<T>,
+                      "Context::try_get<T>() expects a non-reference type");
+        using U = std::remove_cv_t<T>;
+        if (m_ptr == nullptr || m_type != detail::context_type_id<U>()) {
+            return nullptr;
+        }
+        return static_cast<const U*>(m_ptr);
+    }
+
+private:
+    void move_from(Context& other) noexcept
+    {
+        m_ptr = other.m_ptr;
+        m_type = other.m_type;
+        m_const = other.m_const;
+        other.reset();
+    }
+
+    void* m_ptr{nullptr};
+    const void* m_type{nullptr};
+    bool m_const{false};
+};
 
 /// Optimized buffer for serialization. Writing to the reserved space is valid
 /// if consume() is called afterwards before calling make_room() or reserve().
@@ -199,8 +313,8 @@ public:
         consume(std::copy_n(c, N - 1, m_working_end));
     }
 
-    /// Put anything you need in here.
-    std::any context{};
+    /// Caller-owned, type-safe context for custom formatters.
+    Context context{};
 
 protected:
     /// Implement in derived class. It is called only if the current capacity

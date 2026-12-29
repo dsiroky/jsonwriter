@@ -39,6 +39,12 @@ int main() {
 
 See `test.cpp` for more use cases. For custom formatters look for `jsonwriter::Formatter` or `void write(jsonwriter::Buffer& buffer)` member function.
 
+`Buffer::context` is a non-owning, type-safe `jsonwriter::Context`. Store a
+pointer to caller-owned state with `context.set(value)` and retrieve it with
+`context.get<T>()` (throws `std::bad_cast` on mismatch) or
+`context.try_get<T>()` (returns `nullptr`). The stored value must outlive its
+use.
+
 The scalar list fast path (`std::vector<T>`, `std::array<T, N>`, `std::deque<T>`,
 `std::forward_list<T>`, `std::list<T>` and `std::initializer_list<T>`, for
 arithmetic `T` other than `char`) calls the built-in integer and float

@@ -75,7 +75,7 @@ struct Formatter<SmallStaticStructWithContext> {
             }};
             object["k3"] = false;
             object["k4"] = 234.345678;
-            object["k5"] = std::any_cast<int>(output.context);
+            object["k5"] = output.context.get<int>();
         }});
     }
 };
@@ -144,8 +144,9 @@ BENCHMARK(BM_jsonwriter_simple_small_struct);
 
 void BM_jsonwriter_simple_small_static_struct_with_context(benchmark::State& state)
 {
+    int context = 19283847;
     jsonwriter::SimpleBuffer out{};
-    out.context = 19283847;
+    out.context.set(context);
 
     for (auto _ : state) {
         jsonwriter::write(out, SmallStaticStructWithContext{});
